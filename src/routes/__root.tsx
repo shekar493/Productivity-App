@@ -51,7 +51,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Personal OS — Growth Dashboard" },
       { name: "description", content: "Track DSA, communication, and fitness progress with analytics and AI coaching." },
     ],
-    links: [{ rel: "stylesheet", href: appCss }],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      { rel: "icon", href: "/favicon-goal.svg", type: "image/svg+xml" },
+      { rel: "shortcut icon", href: "/favicon-goal.svg", type: "image/svg+xml" },
+    ],
   }),
   shellComponent: RootShell,
   component: RootComponent,
