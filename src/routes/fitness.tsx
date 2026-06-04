@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useStore, uid, today } from "@/lib/storage";
+import { fetchWorkouts, createWorkout, deleteWorkout } from "@/lib/api/fitness.functions";
 import { MUSCLES, type WorkoutEntry, type WorkoutType, type Muscle, type BodyMetric, type Exercise } from "@/lib/types";
 import { PageHeader, StatCard, Section, Empty } from "@/components/ui-bits";
 import { Button } from "@/components/ui/button";
@@ -24,8 +25,24 @@ export const Route = createFileRoute("/fitness")({
 const TYPES: WorkoutType[] = ["Push","Pull","Legs","Upper","Lower","Full Body","Cardio"];
 
 function Fitness() {
-  const [workouts, setWorkouts] = useStore<WorkoutEntry[]>("workouts", []);
+  const [workouts, setWorkouts] = useState<WorkoutEntry[]>([]);
+  const [loading, setLoading] = useState(true);
   const [metrics, setMetrics] = useStore<BodyMetric[]>("metrics", []);
+
+  useEffect(() => {
+    const loadWorkouts = async () => {
+      try {
+        const data = await fetchWorkouts();
+        setWorkouts(data);
+      } catch (error) {
+        toast.error("Failed to load workouts");
+        console.error(error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadWorkouts();
+  }, []);
 
   // PRs by exercise
   const prMap = new Map<string, number>();
@@ -125,6 +142,7 @@ function Fitness() {
 
 function WorkoutLogger({ workouts, setWorkouts }: { workouts: WorkoutEntry[]; setWorkouts: any }) {
   const [open, setOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [f, setF] = useState<Omit<WorkoutEntry, "id">>({
     date: today(), duration: 60, type: "Push", muscles: [], exercises: [{ name: "", sets: [{ weight: 0, reps: 0 }] }], notes: "",
   });
@@ -144,10 +162,31 @@ function WorkoutLogger({ workouts, setWorkouts }: { workouts: WorkoutEntry[]; se
   const updateName = (i: number, v: string) => {
     const ex = [...f.exercises]; ex[i].name = v; setF({ ...f, exercises: ex });
   };
-  const submit = () => {
-    setWorkouts((p: WorkoutEntry[]) => [{ id: uid(), ...f }, ...p]);
-    toast.success("Workout saved"); setOpen(false);
-    setF({ date: today(), duration: 60, type: "Push", muscles: [], exercises: [{ name: "", sets: [{ weight: 0, reps: 0 }] }], notes: "" });
+  const submit = async () => {
+    try {
+      setSubmitting(true);
+      const newWorkout = await createWorkout(f);
+      setWorkouts((p: WorkoutEntry[]) => [newWorkout, ...p]);
+      toast.success("Workout saved");
+      setOpen(false);
+      setF({ date: today(), duration: 60, type: "Push", muscles: [], exercises: [{ name: "", sets: [{ weight: 0, reps: 0 }] }], notes: "" });
+    } catch (error) {
+      toast.error("Failed to save workout");
+      console.error(error);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const removeWorkout = async (id: string) => {
+    try {
+      await deleteWorkout(id);
+      setWorkouts((p: WorkoutEntry[]) => p.filter((x) => x.id !== id));
+      toast.success("Workout removed");
+    } catch (error) {
+      toast.error("Failed to remove workout");
+      console.error(error);
+    }
   };
 
   return (
@@ -202,7 +241,7 @@ function WorkoutLogger({ workouts, setWorkouts }: { workouts: WorkoutEntry[]; se
                 </div>
               </div>
               <div><Label>Notes</Label><Textarea rows={2} value={f.notes ?? ""} onChange={e => setF({...f, notes: e.target.value})} /></div>
-              <Button onClick={submit} className="w-full">Save workout</Button>
+              <Button onClick={submit} className="w-full" disabled={submitting}>{submitting ? "Saving..." : "Save workout"}</Button>
             </div>
           </DialogContent>
         </Dialog>
@@ -231,7 +270,7 @@ function WorkoutLogger({ workouts, setWorkouts }: { workouts: WorkoutEntry[]; se
                         ))}
                       </div>
                     </div>
-                    <Button size="icon" variant="ghost" onClick={() => setWorkouts((p: WorkoutEntry[]) => p.filter(x => x.id !== w.id))}><Trash2 className="h-3 w-3" /></Button>
+                    <Button size="icon" variant="ghost" onClick={() => removeWorkout(w.id)}><Trash2 className="h-3 w-3" /></Button>
                   </div>
                 </li>
               );
